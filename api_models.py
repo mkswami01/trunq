@@ -11,6 +11,14 @@ class Source(str, Enum):
     DEVICE = "device"
 
 
+class IntentType(str, Enum):
+    """Type of intent identified in the thought"""
+    TASK = "TASK"
+    IDEA = "IDEA"
+    NOTE = "NOTE"
+    QUESTION = "QUESTION"
+
+
 class CaptureRequest(BaseModel):
     """Request model for capturing a new thought"""
     model_config = ConfigDict(
@@ -48,3 +56,30 @@ class RawThought(BaseModel):
     created_at: datetime = Field(default_factory=datetime.utcnow, description="Timestamp of creation")
     content: str = Field(..., min_length=1, description="The thought content")
     source: Source = Field(..., description="Source of the thought")
+
+
+class ThoughtAnalysis(BaseModel):
+    """
+    Analysis result for a thought.
+    Contains extracted intent and structured data.
+    """
+    model_config = ConfigDict(
+        frozen=True,
+        json_schema_extra={
+            "example": {
+                "id": "abc123-456-789",
+                "thought_id": "123e4567-e89b-12d3-a456-426614174000",
+                "intent_type": "TASK",
+                "data": {"title": "Buy groceries", "priority": "medium"},
+                "analyzed_at": "2024-01-01T12:00:00",
+                "version": 1
+            }
+        }
+    )
+
+    id: str = Field(default_factory=lambda: str(uuid4()), description="Unique analysis identifier")
+    thought_id: str = Field(..., description="ID of the thought being analyzed")
+    intent_type: IntentType = Field(..., description="Detected intent type")
+    data: dict = Field(default_factory=dict, description="Extracted structured data")
+    analyzed_at: datetime = Field(default_factory=datetime.utcnow, description="When analysis was performed")
+    version: int = Field(default=1, description="Analysis version number")

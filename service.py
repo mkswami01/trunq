@@ -1,8 +1,8 @@
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from api_models import RawThought, CaptureRequest
-from repository import RawThoughtRepository
-from db_models import RawThoughtDB
+from api_models import RawThought, CaptureRequest, ThoughtAnalysis, IntentType
+from repository import RawThoughtRepository, ThoughtAnalysisRepository
+from db_models import RawThoughtDB, ThoughtAnalysisDB
 
 
 class RawThoughtService:
@@ -67,4 +67,136 @@ class RawThoughtService:
             content=db_thought.content,
             source=db_thought.source,
             created_at=db_thought.created_at
+        )
+
+
+class ThoughtAnalysisService:
+    """
+    Service layer for ThoughtAnalysis.
+    Contains business logic for analyzing thoughts and managing analysis results.
+    """
+
+    def __init__(self, db: Session):
+        self.repository = ThoughtAnalysisRepository(db)
+        self.thought_repository = RawThoughtRepository(db)
+
+    def analyze_thought(self, thought_id: str) -> Optional[ThoughtAnalysis]:
+        """
+        Analyze a thought and create an analysis record.
+        This is a placeholder - actual analysis logic would use AI/ML.
+        """
+        # Check if thought exists
+        db_thought = self.thought_repository.get_by_id(thought_id)
+        if not db_thought:
+            return None
+
+        # Get the latest version number for this thought
+        existing_analysis = self.repository.get_by_thought_id(thought_id)
+        version = (existing_analysis.version + 1) if existing_analysis else 1
+
+        # Perform analysis (placeholder logic - to be replaced with actual AI/ML)
+        intent_type, extracted_data = self._perform_analysis(db_thought.content)
+
+        # Create analysis object
+        analysis = ThoughtAnalysis(
+            thought_id=thought_id,
+            intent_type=intent_type,
+            data=extracted_data,
+            version=version
+        )
+
+        # Persist to database
+        self.repository.create(
+            id=analysis.id,
+            thought_id=analysis.thought_id,
+            intent_type=analysis.intent_type.value,
+            data=analysis.data,
+            analyzed_at=analysis.analyzed_at,
+            version=analysis.version
+        )
+
+        return analysis
+
+    def get_analysis(self, analysis_id: str) -> Optional[ThoughtAnalysis]:
+        """Get a specific analysis by ID"""
+        db_analysis = self.repository.get_by_id(analysis_id)
+        if db_analysis:
+            return self._to_domain_model(db_analysis)
+        return None
+
+    def get_analysis_for_thought(self, thought_id: str) -> Optional[ThoughtAnalysis]:
+        """Get the latest analysis for a specific thought"""
+        db_analysis = self.repository.get_by_thought_id(thought_id)
+        if db_analysis:
+            return self._to_domain_model(db_analysis)
+        return None
+
+    def get_all_analyses_for_thought(self, thought_id: str) -> List[ThoughtAnalysis]:
+        """Get all analysis versions for a specific thought"""
+        db_analyses = self.repository.get_all_by_thought_id(thought_id)
+        return [self._to_domain_model(db_analysis) for db_analysis in db_analyses]
+
+    def list_analyses(self, skip: int = 0, limit: int = 100) -> List[ThoughtAnalysis]:
+        """List all analyses with pagination"""
+        db_analyses = self.repository.get_all(skip=skip, limit=limit)
+        return [self._to_domain_model(db_analysis) for db_analysis in db_analyses]
+
+    def list_analyses_by_intent(
+        self,
+        intent_type: IntentType,
+        skip: int = 0,
+        limit: int = 100
+    ) -> List[ThoughtAnalysis]:
+        """List analyses by intent type with pagination"""
+        db_analyses = self.repository.get_by_intent_type(
+            intent_type=intent_type.value,
+            skip=skip,
+            limit=limit
+        )
+        return [self._to_domain_model(db_analysis) for db_analysis in db_analyses]
+
+    def delete_analysis(self, analysis_id: str) -> bool:
+        """Delete an analysis by ID"""
+        return self.repository.delete(analysis_id)
+
+    def get_stats(self) -> dict:
+        """Get statistics about analyses"""
+        return {
+            "total_analyses": self.repository.count(),
+            "by_intent": {
+                "tasks": self.repository.count_by_intent_type(IntentType.TASK.value),
+                "ideas": self.repository.count_by_intent_type(IntentType.IDEA.value),
+                "notes": self.repository.count_by_intent_type(IntentType.NOTE.value),
+                "questions": self.repository.count_by_intent_type(IntentType.QUESTION.value),
+            }
+        }
+
+    @staticmethod
+    def _perform_analysis(content: str) -> tuple[IntentType, dict]:
+        """
+        Placeholder for actual analysis logic.
+        TODO: Replace with AI/ML-based analysis.
+        """
+        content_lower = content.lower()
+
+        # Simple keyword-based detection (placeholder)
+        if any(word in content_lower for word in ["todo", "task", "do ", "need to", "must", "should"]):
+            return IntentType.TASK, {"title": content[:50], "priority": "medium"}
+        elif any(word in content_lower for word in ["idea", "what if", "maybe", "could", "build", "create", "idea"]):
+            return IntentType.IDEA, {"title": content[:50], "category": "general"}
+        elif "?" in content:
+            return IntentType.QUESTION, {"question": content}
+        else:
+            return IntentType.NOTE, {"note": content}
+
+    @staticmethod
+    def _to_domain_model(db_analysis: ThoughtAnalysisDB) -> ThoughtAnalysis:
+        """Convert database model to domain model"""
+        return ThoughtAnalysis(
+            id=db_analysis.id,
+            thought_id=db_analysis.thought_id,
+            intent_type=db_analysis.intent_type,
+            data=db_analysis.data,
+            analyzed_at=db_analysis.analyzed_at,
+            version=db_analysis.version
         )
