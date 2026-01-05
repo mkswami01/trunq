@@ -1,11 +1,11 @@
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List
 
-from api_models import RawThought, CaptureRequest, ThoughtAnalysis, IntentType
-from database import get_db, init_db
-from service import RawThoughtService, ThoughtAnalysisService
+from app.models.api_models import RawThought, CaptureRequest, ThoughtAnalysis, IntentType
+from app.core.database import get_db, init_db, SessionLocal
+from app.services.thought_service import RawThoughtService, ThoughtAnalysisService
 
 app = FastAPI(
     title="Trunq API",
@@ -40,17 +40,43 @@ async def health_check():
     return {"status": "healthy"}
 
 
+def analyze_thought_background(thought_id: str):
+    """
+    Background task to analyze a thought.
+    Runs after the response is sent to the user.
+    """
+    db = SessionLocal()
+    try:
+        service = ThoughtAnalysisService(db)
+        service.analyze_thought(thought_id)
+        print(f"✓ Background analysis completed for thought: {thought_id}")
+    except Exception as e:
+        print(f"✗ Background analysis failed for {thought_id}: {e}")
+    finally:
+        db.close()
+
+
 @app.post("/api/v1/capture", response_model=RawThought)
 async def capture_thought(
     request: CaptureRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db)
 ):
     """
-    Capture a new thought.
-    Creates an immutable RawThought and stores it in the database.
+    Capture a new thought with AI-powered entity extraction.
+
+    - Extracts entities (people, projects, dates, etc.) using AI
+    - Returns the thought immediately with extracted data
+    - Analysis happens automatically in the background
     """
-    service = RawThoughtService(db)
-    return service.capture_thought(request)
+    # Capture the thought with extraction (fast, returns immediately)
+    thought_service = RawThoughtService(db)
+    thought = thought_service.capture_thought(request)
+
+    # Queue background analysis (runs after response is sent)
+    background_tasks.add_task(analyze_thought_background, thought.id)
+
+    return thought
 
 
 @app.get("/api/v1/thoughts", response_model=List[RawThought])

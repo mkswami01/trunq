@@ -1,8 +1,10 @@
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from api_models import RawThought, CaptureRequest, ThoughtAnalysis, IntentType
-from repository import RawThoughtRepository, ThoughtAnalysisRepository
-from db_models import RawThoughtDB, ThoughtAnalysisDB
+from app.models.api_models import RawThought, CaptureRequest, ThoughtAnalysis, IntentType, ExtractedEntities
+from app.repositories.repository import RawThoughtRepository, ThoughtAnalysisRepository
+from app.models.db_models import RawThoughtDB, ThoughtAnalysisDB
+from app.services.extraction_service import ExtractionService
+from app.services.analysis_service import AnalysisService
 
 
 class RawThoughtService:
@@ -13,14 +15,34 @@ class RawThoughtService:
 
     def __init__(self, db: Session):
         self.repository = RawThoughtRepository(db)
+        try:
+            self.extractor = ExtractionService()
+        except ValueError:
+            # If OpenAI API key is not set, disable extraction
+            self.extractor = None
 
     def capture_thought(self, request: CaptureRequest) -> RawThought:
         """
         Capture a new thought.
         Creates an immutable RawThought and persists it to the database.
+        Extracts entities using OpenAI if available.
         """
+        # Extract entities if extractor is available
+        extracted_data = None
+        if self.extractor:
+            try:
+                entities_dict = self.extractor.extract_entities(request.content)
+                extracted_data = ExtractedEntities(**entities_dict)
+            except Exception as e:
+                print(f"Extraction failed: {e}")
+                # Continue without extraction
+
         # Create immutable RawThought (this generates ID and timestamp)
-        thought = RawThought(content=request.content, source=request.source)
+        thought = RawThought(
+            content=request.content,
+            source=request.source,
+            extracted=extracted_data
+        )
 
         # Persist to database
         self.repository.create(
@@ -79,11 +101,16 @@ class ThoughtAnalysisService:
     def __init__(self, db: Session):
         self.repository = ThoughtAnalysisRepository(db)
         self.thought_repository = RawThoughtRepository(db)
+        try:
+            self.analyzer = AnalysisService()
+        except ValueError:
+            # If OpenAI API key is not set, use fallback
+            self.analyzer = None
 
     def analyze_thought(self, thought_id: str) -> Optional[ThoughtAnalysis]:
         """
-        Analyze a thought and create an analysis record.
-        This is a placeholder - actual analysis logic would use AI/ML.
+        Analyze a thought using OpenAI to detect intent and extract structured data.
+        Falls back to keyword matching if OpenAI is unavailable.
         """
         # Check if thought exists
         db_thought = self.thought_repository.get_by_id(thought_id)
@@ -94,8 +121,12 @@ class ThoughtAnalysisService:
         existing_analysis = self.repository.get_by_thought_id(thought_id)
         version = (existing_analysis.version + 1) if existing_analysis else 1
 
-        # Perform analysis (placeholder logic - to be replaced with actual AI/ML)
-        intent_type, extracted_data = self._perform_analysis(db_thought.content)
+        # Perform AI-powered analysis
+        if self.analyzer:
+            intent_type, extracted_data = self.analyzer.analyze_intent(db_thought.content)
+        else:
+            # Fallback if OpenAI is not available
+            intent_type, extracted_data = self._perform_analysis(db_thought.content)
 
         # Create analysis object
         analysis = ThoughtAnalysis(
@@ -174,8 +205,8 @@ class ThoughtAnalysisService:
     @staticmethod
     def _perform_analysis(content: str) -> tuple[IntentType, dict]:
         """
-        Placeholder for actual analysis logic.
-        TODO: Replace with AI/ML-based analysis.
+        Fallback analysis using simple keyword matching.
+        Used only when OpenAI is unavailable.
         """
         content_lower = content.lower()
 

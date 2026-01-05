@@ -3,7 +3,7 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 
 # SQLite database URL
-SQLALCHEMY_DATABASE_URL = "sqlite:///./trunq.db"
+SQLALCHEMY_DATABASE_URL = "sqlite:///./data/trunq.db"
 
 # Create engine
 engine = create_engine(
@@ -35,5 +35,5 @@ def init_db():
     Initialize database tables.
     Creates all tables defined in db_models.
     """
-    import db_models  # Import db_models to register models
+    from app.models import db_models  # Import db_models to register models
     Base.metadata.create_all(bind=engine)

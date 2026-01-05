@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from db_models import RawThoughtDB, ThoughtAnalysisDB
+from app.models.db_models import RawThoughtDB, ThoughtAnalysisDB
 
 
 class RawThoughtRepository:

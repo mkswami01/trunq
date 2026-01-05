@@ -1,6 +1,6 @@
 from sqlalchemy import Column, String, DateTime, Integer, ForeignKey, JSON
 from datetime import datetime
-from database import Base
+from app.core.database import Base
 
 
 class RawThoughtDB(Base):

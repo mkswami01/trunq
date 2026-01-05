@@ -1,5 +1,6 @@
 from datetime import datetime
 from enum import Enum
+from typing import List, Optional
 from pydantic import BaseModel, Field, ConfigDict
 from uuid import uuid4
 
@@ -17,6 +18,20 @@ class IntentType(str, Enum):
     IDEA = "IDEA"
     NOTE = "NOTE"
     QUESTION = "QUESTION"
+
+
+class ExtractedEntities(BaseModel):
+    """
+    Entities extracted from a thought using AI.
+    Contains people, projects, dates, actions, etc.
+    """
+    people: List[str] = Field(default_factory=list, description="People mentioned in the thought")
+    projects: List[str] = Field(default_factory=list, description="Projects or hashtags mentioned")
+    dates: List[str] = Field(default_factory=list, description="Dates mentioned (ISO format)")
+    actions: List[str] = Field(default_factory=list, description="Action items extracted")
+    urls: List[str] = Field(default_factory=list, description="URLs mentioned")
+    keywords: List[str] = Field(default_factory=list, description="Important keywords/topics")
+    sentiment: str = Field(default="neutral", description="Overall sentiment (positive/neutral/negative)")
 
 
 class CaptureRequest(BaseModel):
@@ -56,6 +71,7 @@ class RawThought(BaseModel):
     created_at: datetime = Field(default_factory=datetime.utcnow, description="Timestamp of creation")
     content: str = Field(..., min_length=1, description="The thought content")
     source: Source = Field(..., description="Source of the thought")
+    extracted: Optional[ExtractedEntities] = Field(default=None, description="Extracted entities from the thought")
 
 
 class ThoughtAnalysis(BaseModel):
